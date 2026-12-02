@@ -65,7 +65,7 @@ detection in `build.sh`. The private key lives in the login keychain only
 | `↓` `↑` | move selection |
 | `⏎` | jump to the selected window |
 | `esc` | close, restore focus to the previous app |
-| double-click | same as `⏎` |
+| click a row | jump to that window |
 
 The menu bar icon opens a menu with **Search Windows (⌥Space)** — which pops
 the overlay — and **Quit**.
