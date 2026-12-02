@@ -9,6 +9,27 @@ final class OverlayPanel: NSPanel {
 final class WindowCellView: NSView {
     let highlight = NSView()
     let stack = NSStackView()
+    var row = -1
+    var onHover: ((Bool) -> Void)?
+
+    override func updateTrackingAreas() {
+        super.updateTrackingAreas()
+        let hasHoverTracking = trackingAreas.contains { $0.options.contains(.mouseEnteredAndExited) }
+        if !hasHoverTracking {
+            addTrackingArea(NSTrackingArea(rect: bounds,
+                                           options: [.mouseEnteredAndExited, .activeInKeyWindow, .inVisibleRect],
+                                           owner: self,
+                                           userInfo: nil))
+        }
+    }
+
+    override func mouseEntered(with event: NSEvent) {
+        onHover?(true)
+    }
+
+    override func mouseExited(with event: NSEvent) {
+        onHover?(false)
+    }
 }
 
 final class OverlayController: NSObject, NSTextFieldDelegate, NSTableViewDataSource, NSTableViewDelegate {
@@ -37,6 +58,7 @@ final class OverlayController: NSObject, NSTextFieldDelegate, NSTableViewDataSou
     private var previouslyFrontmost: NSRunningApplication?
     private var showGeneration = 0
     private var restartingForNames = false
+    private var hoverRow: Int?
 
     override init() {
         super.init()
@@ -44,7 +66,10 @@ final class OverlayController: NSObject, NSTextFieldDelegate, NSTableViewDataSou
         panel.level = .floating
         panel.isOpaque = false
         panel.backgroundColor = .clear
-        panel.hasShadow = true
+        // Transparent borderless windows can fall back to a rectangular
+        // frame shadow, which reads as a gray outline around the glass panel.
+        // The glass material carries its own edge definition — no shadow.
+        panel.hasShadow = false
         panel.hidesOnDeactivate = true
         panel.isReleasedWhenClosed = false
         panel.collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary, .ignoresCycle]
@@ -86,7 +111,7 @@ final class OverlayController: NSObject, NSTextFieldDelegate, NSTableViewDataSou
         tableView.dataSource = self
         tableView.delegate = self
         tableView.target = self
-        tableView.doubleAction = #selector(rowDoubleClicked)
+        tableView.action = #selector(rowClicked(_:))
 
         scrollView.documentView = tableView
         scrollView.hasVerticalScroller = true
@@ -234,16 +259,15 @@ final class OverlayController: NSObject, NSTextFieldDelegate, NSTableViewDataSou
             selectedKey = (entry.app.processIdentifier, entry.title)
         }
 
+        hoverRow = nil
         filtered = WindowIndex.filter(entries, query: searchField.stringValue)
         tableView.reloadData()
-        if !filtered.isEmpty {
-            var target = 0
-            if let key = selectedKey,
-               let index = filtered.firstIndex(where: { $0.app.processIdentifier == key.pid && $0.title == key.title }) {
-                target = index
-            }
-            tableView.selectRowIndexes(IndexSet(integer: target), byExtendingSelection: false)
-            tableView.scrollRowToVisible(target)
+        // No automatic selection: highlight appears on hover or via arrow
+        // keys. Enter with no selection still activates the best match.
+        if let key = selectedKey,
+           let index = filtered.firstIndex(where: { $0.app.processIdentifier == key.pid && $0.title == key.title }) {
+            tableView.selectRowIndexes(IndexSet(integer: index), byExtendingSelection: false)
+            tableView.scrollRowToVisible(index)
         }
         relayout()
     }
@@ -313,23 +337,31 @@ final class OverlayController: NSObject, NSTextFieldDelegate, NSTableViewDataSou
 
     private func activateSelected() {
         guard !filtered.isEmpty else { return }
-        let index = tableView.selectedRow >= 0 ? tableView.selectedRow : 0
-        let entry = filtered[index]
-        hide()
-        WindowIndex.activate(entry)
+        // With no selection, Enter activates the best match (row 0).
+        activate(row: tableView.selectedRow >= 0 ? tableView.selectedRow : 0)
     }
 
-    @objc private func rowDoubleClicked() {
-        activateSelected()
+    private func activate(row: Int) {
+        guard row >= 0, row < filtered.count else { return }
+        let entry = filtered[row]
+        hide()
+        WindowIndex.activate(entry)
     }
 
     // MARK: Row highlight capsule
 
     private func applyHighlight(to cell: WindowCellView, row: Int) {
         let selected = tableView.selectedRow == row
-        cell.highlight.layer?.backgroundColor = selected
-            ? NSColor.labelColor.withAlphaComponent(0.08).cgColor
+        let hovered = hoverRow == row
+        let alpha: CGFloat = selected ? 0.10 : hovered ? 0.05 : 0
+        cell.highlight.layer?.backgroundColor = alpha > 0
+            ? NSColor.labelColor.withAlphaComponent(alpha).cgColor
             : nil
+    }
+
+    private func setHover(_ entered: Bool, row: Int) {
+        hoverRow = entered ? row : (hoverRow == row ? nil : hoverRow)
+        updateHighlightsForVisibleRows()
     }
 
     private func updateHighlightsForVisibleRows() {
@@ -367,12 +399,19 @@ final class OverlayController: NSObject, NSTextFieldDelegate, NSTableViewDataSou
         updateHighlightsForVisibleRows()
     }
 
+    @objc private func rowClicked(_ sender: Any?) {
+        // Single click activates; -1 means the click missed any row.
+        activate(row: tableView.clickedRow)
+    }
+
     func tableView(_ tableView: NSTableView, viewFor tableColumn: NSTableColumn?, row: Int) -> NSView? {
         guard row < filtered.count else { return nil }
         let entry = filtered[row]
         let identifier = NSUserInterfaceItemIdentifier("windowCell")
         let cell = (tableView.makeView(withIdentifier: identifier, owner: nil) as? WindowCellView) ?? Self.makeCellView()
         cell.identifier = identifier
+        cell.row = row
+        cell.onHover = { [weak self] entered in self?.setHover(entered, row: row) }
 
         if let icon = cell.viewWithTag(1) as? NSImageView {
             icon.image = entry.app.icon
