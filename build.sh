@@ -8,7 +8,8 @@ cd "$(dirname "$0")"
 CLT=/Library/Developer/CommandLineTools/usr/bin
 SDK=$(ls -d /Library/Developer/CommandLineTools/SDKs/MacOSX*.sdk 2>/dev/null | sort -V | tail -n 1)
 APP=WinSearch.app
-VERSION="1.0.0"
+VERSION="1.1.0"
+BUILD="2"
 BUNDLE_ID="com.bensonshen.winsearch"
 
 if [ ! -x "$CLT/swiftc" ]; then
@@ -25,10 +26,7 @@ rm -rf "$APP"
 mkdir -p "$APP/Contents/MacOS" "$APP/Contents/Resources"
 
 "$CLT/swiftc" -O -sdk "$SDK" \
-    Sources/main.swift \
-    Sources/WindowIndex.swift \
-    Sources/Overlay.swift \
-    Sources/HotKey.swift \
+    Sources/*.swift \
     -o "$APP/Contents/MacOS/WinSearch"
 
 if [ -f Resources/AppIcon.icns ]; then
@@ -49,7 +47,7 @@ cat > "$APP/Contents/Info.plist" <<PLIST
     <key>CFBundleName</key><string>WinSearch</string>
     <key>CFBundlePackageType</key><string>APPL</string>
     <key>CFBundleShortVersionString</key><string>${VERSION}</string>
-    <key>CFBundleVersion</key><string>1</string>
+    <key>CFBundleVersion</key><string>${BUILD}</string>
     <key>LSApplicationCategoryType</key><string>public.app-category.utilities</string>
     <key>LSMinimumSystemVersion</key><string>27.0</string>
     <key>LSUIElement</key><true/>
