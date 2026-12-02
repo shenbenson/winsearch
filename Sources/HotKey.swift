@@ -1,5 +1,8 @@
 import AppKit
 import Carbon.HIToolbox
+import os
+
+let hotKeyLog = Logger(subsystem: "com.bensonshen.winsearch", category: "hotkey")
 
 /// Default shortcut: ⌥Space. Change these two values to rebind.
 let hotKeyCode: UInt32 = UInt32(kVK_Space)       // 49 = Space
@@ -28,6 +31,7 @@ final class HotKeyCenter {
             guard GetEventParameter(event, EventParamName(kEventParamDirectObject), EventParamType(typeEventHotKeyID),
                                     nil, MemoryLayout<EventHotKeyID>.size, nil, &id) == noErr,
                   id.id == 1 else { return noErr }
+            hotKeyLog.info("hotkey event received")
             Unmanaged<HotKeyCenter.CallbackBox>.fromOpaque(userData).takeUnretainedValue().handler?()
             return noErr
         }, 1, &eventType, Unmanaged.passUnretained(box).toOpaque(), nil)

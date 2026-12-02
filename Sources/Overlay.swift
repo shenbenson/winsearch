@@ -1,5 +1,6 @@
 import AppKit
 import ApplicationServices
+import os
 
 final class OverlayPanel: NSPanel {
     override var canBecomeKey: Bool { true }
@@ -105,8 +106,23 @@ final class OverlayController: NSObject, NSTextFieldDelegate, NSTableViewDataSou
 
     // MARK: Visibility
 
+    private static let log = Logger(subsystem: "com.bensonshen.winsearch", category: "overlay")
+
     @objc func toggle(_ sender: Any?) {
-        if panel.isVisible { hide() } else { show() }
+        Self.log.info("toggle: visible=\(self.panel.isVisible) active=\(NSApp.isActive)")
+        if panel.isVisible && NSApp.isActive {
+            hide()
+        } else if panel.isVisible {
+            // Panel is on screen but activation never landed (deferred or lost
+            // during the previous hide) — finish opening instead of closing.
+            Self.log.info("toggle: re-asserting visible-but-inactive panel")
+            NSApp.activate()
+            panel.makeKeyAndOrderFront(nil)
+            panel.makeFirstResponder(searchField)
+            scheduleActivationRetries(generation: showGeneration)
+        } else {
+            show()
+        }
     }
 
     private func show() {
@@ -117,23 +133,13 @@ final class OverlayController: NSObject, NSTextFieldDelegate, NSTableViewDataSou
         previouslyFrontmost = NSWorkspace.shared.frontmostApplication
         showGeneration += 1
         let generation = showGeneration
+        Self.log.info("show: generation=\(generation)")
         searchField.stringValue = ""
         // Paint instantly from the cached list so the hotkey feels immediate;
         // never block the main thread on window enumeration.
         refilter()
-        positionPanel()
-        panel.orderFrontRegardless()
-        NSApp.activate()
-        panel.makeKeyAndOrderFront(nil)
-        panel.makeFirstResponder(searchField)
-        if !NSApp.isActive {
-            // Cooperative activation can defer while the frontmost app is mid-input; retry once.
-            DispatchQueue.main.asyncAfter(deadline: .now() + 0.05) { [weak self] in
-                guard let self, self.panel.isVisible, !NSApp.isActive else { return }
-                NSApp.activate()
-                self.panel.makeFirstResponder(self.searchField)
-            }
-        }
+        presentPanel()
+        scheduleActivationRetries(generation: generation)
         // Refresh the list off the main thread; apply only if the overlay is still open.
         let apps = WindowIndex.orderedApps()
         DispatchQueue.global(qos: .userInteractive).async { [weak self] in
@@ -144,6 +150,27 @@ final class OverlayController: NSObject, NSTextFieldDelegate, NSTableViewDataSou
                 self.refilter(preservingSelection: true)
                 self.handleScreenRecordingState(sawNameless: snapshot.sawNamelessCGEntry,
                                                 granted: snapshot.screenRecordingGranted)
+            }
+        }
+    }
+
+    private func presentPanel() {
+        positionPanel()
+        panel.orderFrontRegardless()
+        NSApp.activate()
+        panel.makeKeyAndOrderFront(nil)
+        panel.makeFirstResponder(searchField)
+        Self.log.info("present: active=\(NSApp.isActive) key=\(self.panel.isKeyWindow)")
+    }
+
+    /// Cooperative activation can stay deferred while the frontmost app is
+    /// handling input; keep re-asserting briefly so one press is enough.
+    private func scheduleActivationRetries(generation: Int) {
+        for delay in [0.08, 0.2, 0.45, 0.9] {
+            DispatchQueue.main.asyncAfter(deadline: .now() + delay) { [weak self] in
+                guard let self, self.panel.isVisible, generation == self.showGeneration, !NSApp.isActive else { return }
+                Self.log.info("activation retry at +\(delay)s")
+                self.presentPanel()
             }
         }
     }
@@ -181,6 +208,7 @@ final class OverlayController: NSObject, NSTextFieldDelegate, NSTableViewDataSou
 
     private func hide() {
         showGeneration += 1
+        Self.log.info("hide")
         panel.orderOut(nil)
         if let previous = previouslyFrontmost,
            previous != NSRunningApplication.current,

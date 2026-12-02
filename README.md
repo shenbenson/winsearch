@@ -22,15 +22,16 @@ produces a signed `.app` bundle.
 - Apple Command Line Tools (`xcode-select --install`) — no full Xcode needed
 - `openssl` (ships with macOS)
 
-## Build & install
+## First-time setup (once per machine)
 
 ```sh
-./build.sh      # compile, assemble WinSearch.app, sign
-./install.sh    # kill running copy, install to /Applications, relaunch
+./setup-identity.sh   # self-signed "WinSearch Local" signing identity
+./build.sh            # compile, assemble WinSearch.app, sign
+./install.sh          # install to /Applications, relaunch
 ```
 
-`build.sh` signs with the `WinSearch Local` identity when it exists and falls
-back to ad-hoc otherwise (see Signing below).
+Without the identity the app still builds and runs (ad-hoc signature), but
+macOS then asks for Accessibility again after every rebuild.
 
 ## Permissions (granted once, in System Settings)
 
@@ -50,16 +51,11 @@ signatures change on every build, which would mean re-granting every build.
 requirement is `identifier com.bensonshen.winsearch` + your certificate —
 stable across rebuilds.
 
-Create it once per machine:
-
-```sh
-./setup-identity.sh
-```
-
-The common name must stay `WinSearch Local` (that is what `build.sh` looks
-for), or edit `SIGN_ID` detection in `build.sh`. The private key is imported
-into your login keychain (ACL-limited to `/usr/bin/codesign`) and the on-disk
-copy is removed.
+The designated requirement is `identifier com.bensonshen.winsearch` + your
+certificate, so rebuilds keep the grant. The common name must stay
+`WinSearch Local` (that is what `build.sh` looks for), or edit the identity
+detection in `build.sh`. The private key lives in the login keychain only
+(ACL-limited to `/usr/bin/codesign`); the on-disk copy is removed after import.
 
 ## Usage
 
