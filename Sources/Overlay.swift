@@ -43,7 +43,7 @@ final class OverlayController: NSObject, NSTextFieldDelegate, NSTableViewDataSou
     private let panel = OverlayPanel(contentRect: NSRect(x: 0, y: 0, width: 680, height: 416),
                                      styleMask: [.borderless],
                                      backing: .buffered, defer: false)
-    private let glassView = NSGlassEffectView()
+    private let effectView = NSVisualEffectView()
     private let content = NSView()
     private let searchIcon = NSImageView()
     private let searchField = NSTextField()
@@ -66,21 +66,17 @@ final class OverlayController: NSObject, NSTextFieldDelegate, NSTableViewDataSou
         panel.level = .floating
         panel.isOpaque = false
         panel.backgroundColor = .clear
-        // Transparent borderless windows can fall back to a rectangular
-        // frame shadow, which reads as a gray outline around the glass panel.
-        // The glass material carries its own edge definition — no shadow.
-        panel.hasShadow = false
+        panel.hasShadow = true
         panel.hidesOnDeactivate = true
         panel.isReleasedWhenClosed = false
         panel.collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary, .ignoresCycle]
 
-        glassView.cornerRadius = 20
-        glassView.style = .regular
-        // Interactive glass renders extra highlight/ring states around the
-        // panel; the overlay is a passive popup, so keep it off.
-        glassView.effectIsInteractive = false
-        glassView.contentView = content
-        panel.contentView = glassView
+        effectView.material = .popover
+        effectView.state = .active
+        effectView.wantsLayer = true
+        effectView.layer?.cornerRadius = 20
+        effectView.layer?.masksToBounds = true
+        panel.contentView = effectView
 
         searchIcon.image = NSImage(systemSymbolName: "magnifyingglass", accessibilityDescription: nil)?
             .withSymbolConfiguration(.init(pointSize: 15, weight: .medium))
@@ -311,8 +307,8 @@ final class OverlayController: NSObject, NSTextFieldDelegate, NSTableViewDataSou
 
     private func layoutSubviews(height: CGFloat) {
         let width = Self.panelWidth
-        glassView.frame = NSRect(x: 0, y: 0, width: width, height: height)
-        content.frame = glassView.bounds
+        effectView.frame = NSRect(x: 0, y: 0, width: width, height: height)
+        content.frame = effectView.bounds
         searchIcon.frame = NSRect(x: 25, y: height - 34, width: 16, height: 16)
         searchField.frame = NSRect(x: 52, y: height - 40, width: width - 72, height: 24)
         separator.frame = NSRect(x: 20, y: height - Self.headerHeight, width: width - 40, height: 2)
