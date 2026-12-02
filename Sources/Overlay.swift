@@ -262,12 +262,15 @@ final class OverlayController: NSObject, NSTextFieldDelegate, NSTableViewDataSou
         hoverRow = nil
         filtered = WindowIndex.filter(entries, query: searchField.stringValue)
         tableView.reloadData()
-        // No automatic selection: highlight appears on hover or via arrow
-        // keys. Enter with no selection still activates the best match.
+        // No automatic selection: highlight appears on hover or via arrow keys.
+        // reloadData preserves selection by index — drop it unless the
+        // preserving path re-selects the same window.
         if let key = selectedKey,
            let index = filtered.firstIndex(where: { $0.app.processIdentifier == key.pid && $0.title == key.title }) {
             tableView.selectRowIndexes(IndexSet(integer: index), byExtendingSelection: false)
             tableView.scrollRowToVisible(index)
+        } else {
+            tableView.deselectAll(nil)
         }
         relayout()
     }
@@ -330,7 +333,13 @@ final class OverlayController: NSObject, NSTextFieldDelegate, NSTableViewDataSou
     private func moveSelection(by delta: Int) {
         guard !filtered.isEmpty else { return }
         let current = tableView.selectedRow
-        let next = max(0, min(filtered.count - 1, (current < 0 ? 0 : current) + delta))
+        let next: Int
+        if current < 0 {
+            // No selection yet: ↓ enters at the top, ↑ at the bottom.
+            next = delta > 0 ? 0 : filtered.count - 1
+        } else {
+            next = max(0, min(filtered.count - 1, current + delta))
+        }
         tableView.selectRowIndexes(IndexSet(integer: next), byExtendingSelection: false)
         tableView.scrollRowToVisible(next)
     }
