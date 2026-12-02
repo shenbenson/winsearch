@@ -51,7 +51,9 @@ final class OverlayController: NSObject, NSTextFieldDelegate, NSTableViewDataSou
 
         glassView.cornerRadius = 20
         glassView.style = .regular
-        glassView.effectIsInteractive = true
+        // Interactive glass renders extra highlight/ring states around the
+        // panel; the overlay is a passive popup, so keep it off.
+        glassView.effectIsInteractive = false
         glassView.contentView = content
         panel.contentView = glassView
 
@@ -109,16 +111,14 @@ final class OverlayController: NSObject, NSTextFieldDelegate, NSTableViewDataSou
     private static let log = Logger(subsystem: "com.bensonshen.winsearch", category: "overlay")
 
     @objc func toggle(_ sender: Any?) {
-        Self.log.info("toggle: visible=\(self.panel.isVisible) active=\(NSApp.isActive)")
+        Self.log.notice("toggle: visible=\(self.panel.isVisible) active=\(NSApp.isActive)")
         if panel.isVisible && NSApp.isActive {
             hide()
         } else if panel.isVisible {
             // Panel is on screen but activation never landed (deferred or lost
             // during the previous hide) — finish opening instead of closing.
-            Self.log.info("toggle: re-asserting visible-but-inactive panel")
-            NSApp.activate()
-            panel.makeKeyAndOrderFront(nil)
-            panel.makeFirstResponder(searchField)
+            Self.log.notice("toggle: re-asserting visible-but-inactive panel")
+            reassertPanel()
             scheduleActivationRetries(generation: showGeneration)
         } else {
             show()
@@ -133,12 +133,13 @@ final class OverlayController: NSObject, NSTextFieldDelegate, NSTableViewDataSou
         previouslyFrontmost = NSWorkspace.shared.frontmostApplication
         showGeneration += 1
         let generation = showGeneration
-        Self.log.info("show: generation=\(generation)")
+        Self.log.notice("show: generation=\(generation)")
         searchField.stringValue = ""
         // Paint instantly from the cached list so the hotkey feels immediate;
         // never block the main thread on window enumeration.
         refilter()
-        presentPanel()
+        positionPanel()
+        reassertPanel()
         scheduleActivationRetries(generation: generation)
         // Refresh the list off the main thread; apply only if the overlay is still open.
         let apps = WindowIndex.orderedApps()
@@ -154,13 +155,15 @@ final class OverlayController: NSObject, NSTextFieldDelegate, NSTableViewDataSou
         }
     }
 
-    private func presentPanel() {
-        positionPanel()
+    /// Orders the panel front, requests activation and focuses the search
+    /// field. Deliberately does NOT re-position — retries must not move the
+    /// overlay if the pointer moved between attempts.
+    private func reassertPanel() {
         panel.orderFrontRegardless()
         NSApp.activate()
         panel.makeKeyAndOrderFront(nil)
         panel.makeFirstResponder(searchField)
-        Self.log.info("present: active=\(NSApp.isActive) key=\(self.panel.isKeyWindow)")
+        Self.log.notice("reassert: active=\(NSApp.isActive) key=\(self.panel.isKeyWindow)")
     }
 
     /// Cooperative activation can stay deferred while the frontmost app is
@@ -169,8 +172,8 @@ final class OverlayController: NSObject, NSTextFieldDelegate, NSTableViewDataSou
         for delay in [0.08, 0.2, 0.45, 0.9] {
             DispatchQueue.main.asyncAfter(deadline: .now() + delay) { [weak self] in
                 guard let self, self.panel.isVisible, generation == self.showGeneration, !NSApp.isActive else { return }
-                Self.log.info("activation retry at +\(delay)s")
-                self.presentPanel()
+                Self.log.notice("activation retry at +\(delay)s")
+                self.reassertPanel()
             }
         }
     }
@@ -208,7 +211,7 @@ final class OverlayController: NSObject, NSTextFieldDelegate, NSTableViewDataSou
 
     private func hide() {
         showGeneration += 1
-        Self.log.info("hide")
+        Self.log.notice("hide")
         panel.orderOut(nil)
         if let previous = previouslyFrontmost,
            previous != NSRunningApplication.current,

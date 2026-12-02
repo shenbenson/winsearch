@@ -31,7 +31,7 @@ final class HotKeyCenter {
             guard GetEventParameter(event, EventParamName(kEventParamDirectObject), EventParamType(typeEventHotKeyID),
                                     nil, MemoryLayout<EventHotKeyID>.size, nil, &id) == noErr,
                   id.id == 1 else { return noErr }
-            hotKeyLog.info("hotkey event received")
+            hotKeyLog.notice("hotkey event received")
             Unmanaged<HotKeyCenter.CallbackBox>.fromOpaque(userData).takeUnretainedValue().handler?()
             return noErr
         }, 1, &eventType, Unmanaged.passUnretained(box).toOpaque(), nil)
