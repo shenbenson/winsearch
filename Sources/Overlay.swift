@@ -77,6 +77,7 @@ final class OverlayController: NSObject, NSTextFieldDelegate, NSTableViewDataSou
         effectView.layer?.cornerRadius = 20
         effectView.layer?.masksToBounds = true
         panel.contentView = effectView
+        effectView.addSubview(content)
 
         searchIcon.image = NSImage(systemSymbolName: "magnifyingglass", accessibilityDescription: nil)?
             .withSymbolConfiguration(.init(pointSize: 15, weight: .medium))
