@@ -225,8 +225,14 @@ final class OverlayController: NSObject, NSTextFieldDelegate, NSTableViewDataSou
         return Self.headerHeight + listHeight
     }
 
+    /// The screen the pointer is on, falling back to the keyboard-focus screen.
+    private func targetScreen() -> NSScreen? {
+        let mouse = NSEvent.mouseLocation
+        return NSScreen.screens.first { $0.frame.contains(mouse) } ?? NSScreen.main
+    }
+
     private func positionPanel() {
-        guard let screen = NSScreen.main else { return }
+        guard let screen = targetScreen() else { return }
         let visible = screen.visibleFrame
         let height = desiredHeight()
         let x = visible.midX - Self.panelWidth / 2

@@ -11,6 +11,7 @@ produces a signed `.app` bundle.
 - Global hotkey (⌥Space) → Liquid Glass search overlay (`NSGlassEffectView`)
 - Every open window: app icon, title, app name, `· minimized` badge
 - Ordered like ⌘⇥ — frontmost app first
+- Appears on the screen the pointer is on (multi-monitor aware)
 - `⏎` jump · `↑↓` pick · `esc` close (returns you to the previous app)
 - Chromium/Electron apps included (AXManualAccessibility nudge)
 - Live refresh on a background queue — opening the overlay never blocks
@@ -70,7 +71,8 @@ copy is removed.
 | `esc` | close, restore focus to the previous app |
 | double-click | same as `⏎` |
 
-The menu bar icon (`macwindow`) opens the same overlay; its menu has Quit.
+The menu bar icon opens a menu with **Search Windows (⌥Space)** — which pops
+the overlay — and **Quit**.
 
 ## Changing the hotkey
 
@@ -94,7 +96,7 @@ Two constants at the top of `Sources/HotKey.swift` (`hotKeyCode`,
 killall WinSearch 2>/dev/null
 rm -rf /Applications/WinSearch.app
 tccutil reset Accessibility com.bensonshen.winsearch
-tccutil reset ScreenRecording com.bensonshen.winsearch
+tccutil reset ScreenCapture com.bensonshen.winsearch
 security delete-identity -c "WinSearch Local"
 security remove-trusted-cert certs/cert.pem   # if the repo copy exists
 ```
