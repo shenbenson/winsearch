@@ -121,3 +121,7 @@ trust setting from the login keychain.
 | `Tools/make_icon.swift` | regenerates `Resources/AppIcon.icns` |
 | `build.sh` / `install.sh` | build + sign / install + restart |
 | `setup-identity.sh` | create the `WinSearch Local` signing identity |
+
+---
+
+Built with ❤️ by [YuMo](https://yumolab.com).
